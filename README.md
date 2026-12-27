@@ -51,7 +51,7 @@ Findings that clearly don't affect your version are left out.
 
 | Source | Used for |
 |---|---|
-| [NVD](https://nvd.nist.gov) | CVEs of every severity, with affected versions from NVD or, for new CVEs, from the vendor |
+| [NVD](https://nvd.nist.gov) | CVEs of every severity, with affected versions from NVD or, for new CVEs, from the vendor. New CVEs are found by name and, for projects whose texts rarely name the tool (such as Go and Python), by who reported them |
 | [GitHub advisories](https://github.com/advisories) | Affected packages and fixed versions |
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Which CVEs are exploited |
 | [cvemon](https://cvemon.intruder.io) | Which CVEs are trending |

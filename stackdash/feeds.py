@@ -101,23 +101,29 @@ def _vendor_range(v: dict) -> dict | None:
     return versions.make_range(exact=text)
 
 
-def _product_names(d: dict) -> set[str]:
+def _is_tool(d: dict, watch: Watch) -> bool:
+    """Is this product in a CVE record the tool we are looking for?"""
     vendor, product = norm(d.get("vendor")), norm(d.get("product"))
+    if vendor in watch.vendors:
+        return True
+    if str(d.get("vendor") or "").startswith("@"):
+        return False  # an npm scope: "@langchain redis" is a client, not Redis
     names = {product, f"{vendor} {product}".strip()}
-    if vendor and product.startswith(vendor + " "):
-        names.add(product[len(vendor) + 1:])
-    return names
+    if not watch.known and vendor and product.startswith(vendor + " "):
+        names.add(product[len(vendor) + 1:])  # "Sonatype Nexus Repository"; for known tools this finds "Spring Vault"
+    return bool(names & watch.products)
 
 
 def vendor_blocks(cve: dict, watch: Watch) -> tuple[list[dict], bool]:
     """(ranges the vendor states for this tool, whether the record names any product at all)."""
-    blocks, named = [], False
+    blocks, named, repackaged = [], False, False
     for source in cve.get("affected") or []:
         for d in source.get("affectedData") or []:
             if norm(d.get("product")) in ("", "n a", "unspecified"):
                 continue
             named = True
-            if not (_product_names(d) & watch.products):
+            if not _is_tool(d, watch):
+                repackaged |= norm(d.get("product")).startswith(watch.downstream) if watch.downstream else False
                 continue
             hit, clear = [], []
             for v in d.get("versions") or []:
@@ -131,7 +137,8 @@ def vendor_blocks(cve: dict, watch: Watch) -> tuple[list[dict], bool]:
             default = "affected" if d.get("defaultStatus") == "affected" and (hit or clear) else "no"
             blocks.append({"source": "vendor", "names": [str(d.get("product"))[:80]], "default": default,
                            "ranges": _unique(hit), "not": _unique(clear)})
-    return blocks, named
+    # Only a repackaged version is listed: the text decides, as if no product was named.
+    return blocks, named and not (repackaged and not blocks)
 
 
 def mentions(text: str, word: str) -> bool:
@@ -149,6 +156,8 @@ def headline(text: str, limit: int = 160) -> str:
     if len(sentences) > 1 and _INTRO.match(sentences[0]) and re.search(
             r"open[- ]source|platform|database|toolkit|framework|system|library|server for", sentences[0], re.I):
         sentences = sentences[1:]  # "Prometheus is an open-source monitoring system."
+    if len(sentences) > 1 and re.fullmatch(r"A (?:flaw|vulnerability) was (?:found|discovered) in .{1,40}", sentences[0]):
+        sentences = sentences[1:]  # "A flaw was found in Keycloak."
     first = sentences[0].rstrip(".")
     return first if len(first) <= limit else first[:limit].rsplit(" ", 1)[0] + "…"
 
@@ -276,6 +285,10 @@ class Client:
             items += self._pages(first, **params, resultsPerPage=PAGE)
         if watch.keyword:  # new CVEs that NVD has not linked to a product yet
             params = {"keywordSearch": watch.keyword, **recent, "resultsPerPage": PAGE}
+            items += self._pages(self.nvd(**params), **params)
+
+        for reporter in watch.reporters:
+            params = {"sourceIdentifier": reporter, **recent, "resultsPerPage": PAGE}
             items += self._pages(self.nvd(**params), **params)
 
         records, rejected = [], set()

@@ -45,7 +45,9 @@ def parse(text: str | None) -> Version | None:
     nums = tuple(int(n) for n in m.group(1).split(".")[:8] if len(n) < 12)
     rest = m.group(2).strip()
     tag = FINAL
-    if pre := _PRE_TAG.match(rest):
+    if rest == "-0":  # "1.27.0-0" means every pre-release of 1.27.0 too
+        tag = (-1, 0)
+    elif pre := _PRE_TAG.match(rest):
         tag = (_PRE[pre.group(1).lower()], int(pre.group(2)[:9] or 0))
     elif patch := _PATCH_TAG.match(rest):
         tag = (5, int(patch.group(1)[:9]))
