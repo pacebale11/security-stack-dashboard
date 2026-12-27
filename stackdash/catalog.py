@@ -18,6 +18,10 @@ class Watch:
     products: frozenset[str] = field(default_factory=frozenset)
     packages: tuple[str, ...] = ()
     keyword: str = ""
+    vendors: frozenset[str] = frozenset()    # every product of these vendors is part of the tool
+    reporters: tuple[str, ...] = ()          # who assigns the tool's CVEs, as NVD's sourceIdentifier
+    downstream: tuple[str, ...] = ()         # repackaged versions, whose numbers can't be compared
+    known: bool = False
 
 
 def norm(s: str | None) -> str:
@@ -50,7 +54,8 @@ _TOOLS: dict[str, tuple[list[str], list[str], list[str], list[str], str]] = {
     "Docker": (["docker engine", "moby"], ["docker:docker", "docker:engine", "mobyproject:moby"],
                ["moby", "docker engine", "docker"], ["go:github.com/docker/docker", "go:github.com/moby/moby"], "moby"),
     "containerd": ([], ["linuxfoundation:containerd"], ["containerd"], ["go:github.com/containerd/containerd"], "containerd"),
-    "Kubernetes": (["k8s"], ["kubernetes:kubernetes"], ["kubernetes"], ["go:k8s.io/kubernetes"], "kubernetes"),
+    "Kubernetes": (["k8s"], ["kubernetes:kubernetes"],
+                   ["kubernetes", "kubelet", "kubectl", "kube apiserver", "kube controller manager", "kube scheduler", "kube proxy"], ["go:k8s.io/kubernetes"], "kubernetes"),
     "Helm": ([], ["helm:helm"], ["helm"], ["go:helm.sh/helm/v3"], "helm"),
     "Argo CD": (["argocd"], ["argoproj:argo_cd"], ["argo cd"], ["go:github.com/argoproj/argo-cd/v2",
                 "go:github.com/argoproj/argo-cd/v3"], "argo cd"),
@@ -68,15 +73,32 @@ _TOOLS: dict[str, tuple[list[str], list[str], list[str], list[str], str]] = {
     "WordPress": ([], ["wordpress:wordpress"], ["wordpress"], [], "wordpress core"),
     "Jenkins": ([], ["jenkins:jenkins"], ["jenkins"], ["maven:org.jenkins-ci.main:jenkins-core"], "jenkins"),
     "GitLab": ([], ["gitlab:gitlab"], ["gitlab"], [], "gitlab"),
-    "OpenSSL": ([], ["openssl:openssl"], ["openssl"], [], "openssl"),
+    "OpenSSL": ([], ["openssl:openssl"], ["openssl", "openssl library"], [], "openssl"),
     "OpenSSH": (["sshd"], ["openbsd:openssh"], ["openssh"], [], "openssh"),
     "HAProxy": ([], ["haproxy:haproxy"], ["haproxy"], [], "haproxy"),
     "Traefik": ([], ["traefik:traefik"], ["traefik"], ["go:github.com/traefik/traefik/v2",
                 "go:github.com/traefik/traefik/v3"], "traefik"),
     "Envoy": ([], ["envoyproxy:envoy"], ["envoy"], [], "envoy"),
-    "Keycloak": ([], ["redhat:keycloak"], ["keycloak"], ["maven:org.keycloak:keycloak-services"], "keycloak"),
+    "Keycloak": ([], ["redhat:keycloak"], ["keycloak", "keycloak services", "keycloak operator"], ["maven:org.keycloak:keycloak-services"], "keycloak"),
     "Linux kernel": (["linux"], ["o:linux:linux_kernel"], ["linux", "linux kernel"], [], "linux kernel"),
 }
+
+# Some projects' CVE texts rarely name the tool ("The tarfile module..."), so a search
+# finds nothing until NVD links them to a product. Asking for everything the project itself
+# reported does. Listed where a search was seen to miss CVEs.
+_REPORTERS = {
+    "Go": ("security@golang.org",),
+    "Python": ("cna@python.org",),
+    "PHP": ("security@php.net",),
+    "Grafana": ("security@grafana.com",),
+    "Docker": ("security@docker.com",),
+    "Kubernetes": ("jordan@liggitt.net",),
+    "OpenSSL": ("openssl-security@openssl.org",),
+    "MongoDB": ("cna@mongodb.com",),
+}
+# Go names the package, such as net/http, as the product.
+_VENDORS = {"Go": frozenset({"go standard library", "go toolchain"})}
+_DOWNSTREAM = {"Keycloak": ("red hat build of keycloak",)}
 
 _BY_NAME = {norm(n): name for name, row in _TOOLS.items() for n in [name, *row[0]]}
 NAMES = sorted(_TOOLS, key=str.lower)
@@ -89,7 +111,8 @@ def watch_for(name: str, cpe: str = "") -> Watch:
     known = _BY_NAME.get(norm(name))
     if known and not cpe:
         _, cpes, products, packages, word = _TOOLS[known]
-        return Watch(norm(known), tuple(cpes), frozenset(products), tuple(packages), word)
+        return Watch(norm(known), tuple(cpes), frozenset(products), tuple(packages), word, _VENDORS.get(known, frozenset()),
+                     _REPORTERS.get(known, ()), _DOWNSTREAM.get(known, ()), known=True)
     if cpe:
         return Watch(f"{norm(name)}|{cpe}", (cpe,), frozenset({norm(name), norm(cpe.split(":")[-1])}), (), name.strip())
     guess = re.sub(r"[^a-z0-9.+\-]+", "_", name.strip().lower()).strip("_")

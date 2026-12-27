@@ -70,6 +70,33 @@ class Parsing(unittest.TestCase):
                          [NO, AFFECTED, AFFECTED, NO, NO])
         self.assertEqual(match.fixed_version("6.1.60", feeds.parse_nvd_item(item, w)["blocks"]), "6.1.66")
 
+    def test_go_names_packages_as_products(self):
+        go = watch_for("golang")
+        ranges = ({"version": "0", "lessThan": "1.26.10"}, {"version": "1.27.0-0", "lessThan": "1.27.3"})
+        for vendor, name in (("Go standard library", "crypto/x509"), ("Go toolchain", "cmd/go")):
+            item = nvd(text="Certificates are not checked.", affected=[product(name, *ranges, vendor=vendor)])
+            self.assertEqual([self.ask(item, v, go) for v in ("1.26.9", "1.26.10", "1.27.0", "1.27.0rc1", "1.27.3")],
+                             [AFFECTED, NO, AFFECTED, AFFECTED, NO])
+        self.assertIsNone(feeds.parse_nvd_item(
+            nvd(affected=[product("golang.org/x/net/http2", *ranges, vendor="golang.org/x/net")]), go))
+
+    def test_look_alikes_are_left_out(self):
+        for tool, vendor, name in (("Vault", "Spring", "Spring Vault"), ("Redis", "@langchain", "redis"),
+                                   ("Python", "msgpack", "msgpack-python"), ("Node.js", "Auth0", "Auth0 Node JS")):
+            item = nvd(text=f"{tool} is bad", affected=[product(name, {"version": "1.0"}, vendor=vendor)])
+            self.assertIsNone(feeds.parse_nvd_item(item, watch_for(tool)), name)
+        nexus = [product("Sonatype Nexus", {"version": "1.0"}, vendor="Sonatype")]
+        self.assertEqual(self.ask(nvd(affected=nexus), "1.0", watch_for("Nexus")), AFFECTED)
+
+    def test_repackaged_only(self):
+        kc = watch_for("Keycloak")
+        redhat = product("Red Hat build of Keycloak 26.4", {"version": "26.4-29", "lessThan": "*", "status": "unaffected"},
+                         vendor="Red Hat", default="affected")
+        self.assertEqual(self.ask(nvd(text="A flaw was found in Keycloak.", affected=[redhat]), "26.4.1", kc), CHECK)
+        self.assertIsNone(feeds.parse_nvd_item(nvd(text="A flaw was found in Netty.", affected=[redhat]), kc))
+        own = product("keycloak-services", {"version": "26.4.0", "lessThan": "26.4.2"}, vendor="Keycloak")
+        self.assertEqual(self.ask(nvd(text="Keycloak is bad", affected=[redhat, own]), "26.4.2", kc), NO)
+
     def test_expression_and_changes(self):
         prom = watch_for("prometheus")
         item = nvd(affected=[product("prometheus", {"version": ">= 3.6.0, < 3.11.3"}, vendor="prometheus")])
@@ -89,6 +116,7 @@ class Parsing(unittest.TestCase):
     def test_headline(self):
         self.assertEqual(feeds.headline("Prometheus is an open-source monitoring system and database. Old versions leak. More."),
                          "Old versions leak")
+        self.assertEqual(feeds.headline("A flaw was found in Keycloak. Tokens leak. More."), "Tokens leak")
         self.assertEqual(feeds.headline("Issue summary: Bad thing. Impact summary: x"), "Bad thing")
 
     def test_github(self):
@@ -126,6 +154,16 @@ class Fetching(unittest.TestCase):
             return {"totalResults": 5, "vulnerabilities": items[at:at + 2]}
         found, rejected, problems = self.client(answer).lookup(watch_for("Zed"))
         self.assertEqual((len(found), rejected, problems), (5, set(), []))
+
+    def test_reads_what_the_project_reported(self):
+        item = nvd(text="The tarfile module is bad.", affected=[
+            product("CPython", {"version": "0", "lessThan": "3.13.2"}, vendor="Python Software Foundation")])
+
+        def answer(url, q):
+            mine = q.get("sourceIdentifier") == ["cna@python.org"] and "pubStartDate" in q
+            return {"totalResults": int(mine), "vulnerabilities": [item] if mine else []}
+        found, _, _ = self.client(answer).lookup(watch_for("Python"))
+        self.assertEqual(list(found), ["CVE-2026-1001"])
 
     def test_huge_product_reads_recent_only(self):
         def answer(url, q):
