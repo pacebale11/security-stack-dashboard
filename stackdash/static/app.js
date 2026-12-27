@@ -31,19 +31,24 @@ async function send(method, path, data) {
   return out;
 }
 
+async function getState() {
+  const res = await fetch("/api/state?" + new URLSearchParams(filters));
+  if (!res.ok) throw new Error();
+  return res.json();
+}
+
 async function load() {
   clearTimeout(timer);
   const mine = ++asked;
   try {
-    const res = await fetch("/api/state?" + new URLSearchParams(filters));
-    if (!res.ok) throw new Error();
-    const next = await res.json();
+    const next = window.stackDemo ? await window.stackDemo(filters) : await getState();
     if (mine !== asked) return; // a newer request is on its way
     state = next;
     draw();
   } catch {
     if (mine !== asked) return;
-    $("status").textContent = "The dashboard is not answering. Is it still running?";
+    $("status").textContent = window.stackDemo ? "The findings could not be loaded. Reload the page to try again."
+      : "The dashboard is not answering. Is it still running?";
   }
   timer = setTimeout(load, state && state.pending ? 2000 : 60000);
 }
@@ -52,7 +57,7 @@ function draw() {
   const busy = state.pending > 0;
   $("status").textContent = busy
     ? (state.checking ? `Checking ${state.checking}, ` : "Checking, ") + count(state.pending, "tool", "tools") + " to go"
-    : (state.last_full ? `Checked ${ago(state.last_full)}. ` : "") + (state.slack ? "Slack alerts on" : "Slack alerts off");
+    : (state.last_full ? `Checked ${ago(state.last_full)}. ` : "") + (state.slack === null ? "" : state.slack ? "Slack alerts on" : "Slack alerts off");
   $("check").disabled = busy || !state.tools.length;
   $("problems").hidden = !state.problems.length;
   $("problems").textContent = state.problems.join(" ");
