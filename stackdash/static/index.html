@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack security</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Stack security</h1>
+  <p id="status" role="status"></p>
+  <button id="check" type="button">Check now</button>
+</header>
+<div id="problems" class="problems" role="alert" hidden></div>
+<main>
+  <section class="stack" aria-labelledby="stack-h">
+    <div class="head"><h2 id="stack-h">Your stack</h2><button id="add" type="button" class="primary">Add tool</button></div>
+    <ul id="tools"></ul>
+  </section>
+  <section class="findings" aria-labelledby="find-h">
+    <div class="head"><h2 id="find-h">Findings</h2><button id="clear" type="button" class="link" hidden>Show all tools</button></div>
+    <div class="filters">
+      <div class="tabs" role="group" aria-label="Status">
+        <button type="button" data-tab="affected">Affects you <b></b></button>
+        <button type="button" data-tab="check">To check <b></b></button>
+        <button type="button" data-tab="handled">Handled <b></b></button>
+      </div>
+      <input id="q" type="search" placeholder="Search" aria-label="Search findings">
+      <select id="env" aria-label="Environment"></select>
+      <select id="severity" aria-label="Lowest severity">
+        <option value="">Any severity</option><option value="critical">Critical</option>
+        <option value="high">High and up</option><option value="medium">Medium and up</option>
+      </select>
+      <select id="sort" aria-label="Order"><option value="">Most serious first</option><option value="new">Newest first</option></select>
+    </div>
+    <p id="hint" class="hint"></p>
+    <ul id="list"></ul>
+    <button id="more" type="button" hidden>Show more</button>
+  </section>
+</main>
+<dialog id="dialog" aria-labelledby="form-h">
+  <form id="form" novalidate>
+    <h2 id="form-h">Add tool</h2>
+    <label>Tool <input name="name" list="names" maxlength="80" autocomplete="off"></label>
+    <datalist id="names"></datalist>
+    <label>Version <input name="version" maxlength="40" autocomplete="off" placeholder="13.0.4"></label>
+    <p class="hint">Use the full version. Without one, findings can only be listed as “to check”.</p>
+    <label>Environment <input name="env" list="envs" maxlength="40" autocomplete="off" placeholder="production"></label>
+    <datalist id="envs"></datalist>
+    <details><summary>Wrong or missing findings?</summary>
+      <label>NVD product <input name="cpe" maxlength="120" autocomplete="off" placeholder="vendor:product"></label>
+      <p class="hint">Pins the tool to one product in the NVD database, for example grafana:grafana.</p>
+    </details>
+    <p id="form-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button id="remove" type="button" class="danger" hidden>Remove</button>
+      <span></span>
+      <button id="cancel" type="button">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

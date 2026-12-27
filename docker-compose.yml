@@ -1,0 +1,14 @@
+# Set DASHBOARD_PASSWORD in .env first.
+services:
+  dashboard:
+    build: .
+    env_file: .env
+    environment:
+      DASHBOARD_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8080:8080"  # use "8080:8080" to open it to your network
+    volumes:
+      - data:/app/data
+    restart: unless-stopped
+volumes:
+  data:
