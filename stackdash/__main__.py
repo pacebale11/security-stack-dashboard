@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import os
 from pathlib import Path
 
+from . import export
 from .checker import SEVERITY, Checker
-from .server import clean_tool, make_server
+from .server import make_server
 from .store import Store
 
 
@@ -30,16 +30,20 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--port", type=int, default=int(env("DASHBOARD_PORT", "8080")))
     p.add_argument("--demo", action="store_true", help="use a made-up stack in its own file, and send nothing to Slack")
     p.add_argument("--once", action="store_true", help="check everything once, send alerts and exit (for cron)")
+    p.add_argument("--export", metavar="DIR", help="write the demo as a read-only web page to DIR and exit")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    if args.export:
+        logging.info("Wrote %d findings to %s", export.export(args.export), args.export)
+        return
 
     severity = env("SLACK_MIN_SEVERITY", "low").lower()
     if severity not in SEVERITY:
         p.error("SLACK_MIN_SEVERITY must be low, medium, high or critical")
     store = Store("data/demo.db" if args.demo else env("DASHBOARD_DB", "data/stack.db"))
     if args.demo and not store.tools():
-        for tool in json.loads((Path(__file__).parent / "demo.json").read_text(encoding="utf-8")):
-            store.save_tool(clean_tool(tool))
+        export.add_demo_stack(store)
     checker = Checker(store, "" if args.demo else env("SLACK_WEBHOOK_URL", ""), float(env("CHECK_EVERY_HOURS", "24")), severity)
     if args.once:
         checker.request()

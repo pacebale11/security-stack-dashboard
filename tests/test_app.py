@@ -1,12 +1,14 @@
 import base64
 import json
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from stackdash import feeds
+from stackdash import export, feeds
 from stackdash.checker import MAX_ALERTS, Checker
 from stackdash.server import make_server, view
 from stackdash.store import Store
@@ -151,6 +153,26 @@ class View(Base):
         self.assertTrue(self.store.records())
         self.store.delete_tool(b)
         self.assertFalse(self.store.records())
+
+
+class Export(Base):
+    def test_page_holds_only_the_demo_stack(self):
+        with tempfile.TemporaryDirectory() as d:
+            newer = FakeClient(*(record(k, days_ago(2), end="99") for k in ("CVE-2026-1", "CVE-2026-2")))
+            self.assertEqual(export.export(d, newer), 2)
+            self.assertEqual({p.name for p in Path(d).iterdir()}, {"index.html", "app.js", "demo.js", "style.css", "data.json"})
+            data = json.loads((Path(d) / "data.json").read_text())
+            page = (Path(d) / "index.html").read_text()
+        self.assertEqual({t["name"] for t in data["tools"]}, {"Python", "Grafana", "Prometheus"})
+        self.assertIn("Content-Security-Policy", page)
+        self.assertNotIn('="/', page)  # it is served from a subfolder
+
+    def test_failed_check_writes_nothing(self):
+        self.client.fail = True
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(SystemExit):
+                export.export(d, self.client)
+            self.assertEqual(list(Path(d).iterdir()), [])
 
 
 class Http(Base):
