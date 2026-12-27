@@ -1,0 +1,6 @@
+[
+  {"name": "Python", "version": "3.12.4", "env": "production"},
+  {"name": "Grafana", "version": "13.0.0", "env": "production"},
+  {"name": "Grafana", "version": "13.0.15", "env": "staging"},
+  {"name": "Prometheus", "version": "3.5.1", "env": "production"}
+]
